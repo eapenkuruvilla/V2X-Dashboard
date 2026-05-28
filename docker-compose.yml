@@ -1,0 +1,17 @@
+services:
+  v2x-dashboard:
+    build: .
+    image: v2x-dashboard:latest
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_PORT:-3000}:3000"
+    environment:
+      KAFKA_BROKER: ${KAFKA_BROKER:-kafka:9092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-topic.OdeBsmJson}
+    networks:
+      - ode-network
+
+networks:
+  ode-network:
+    external: true
+    name: jpo-ode_default

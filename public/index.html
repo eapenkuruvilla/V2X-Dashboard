@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>V2X Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #16213e;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #0f3460;
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      color: #00d4ff;
+      letter-spacing: 1px;
+    }
+
+    #status {
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #888;
+    }
+
+    #status-dot.connected { background: #00ff88; }
+    #status-dot.disconnected { background: #ff4444; }
+
+    #vehicle-count {
+      font-size: 0.8rem;
+      color: #aaa;
+    }
+
+    #map {
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>V2X Dashboard</h1>
+    <span id="vehicle-count">Vehicles: 0</span>
+    <div id="status">
+      <div id="status-dot"></div>
+      <span id="status-text">Connecting...</span>
+    </div>
+  </header>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([39.7392, -104.9903], 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    const vehicles = {};
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const vehicleCountEl = document.getElementById('vehicle-count');
+
+    function vehicleIcon(id) {
+      return L.divIcon({
+        className: '',
+        html: `<div style="
+          background:#00d4ff;
+          border:2px solid #fff;
+          border-radius:50%;
+          width:16px;height:16px;
+          box-shadow:0 0 6px #00d4ff;
+        "></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+    }
+
+    function updateVehicleCount() {
+      vehicleCountEl.textContent = `Vehicles: ${Object.keys(vehicles).length}`;
+    }
+
+    const wsUrl = `ws://${location.host}`;
+    let ws;
+
+    function connect() {
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        statusDot.className = 'connected';
+        statusText.textContent = 'Live';
+      };
+
+      ws.onclose = () => {
+        statusDot.className = 'disconnected';
+        statusText.textContent = 'Reconnecting...';
+        setTimeout(connect, 3000);
+      };
+
+      ws.onerror = () => {
+        statusDot.className = 'disconnected';
+        statusText.textContent = 'Error';
+      };
+
+      ws.onmessage = ({ data }) => {
+        const { id, lat, lng } = JSON.parse(data);
+        const latlng = [lat, lng];
+
+        if (vehicles[id]) {
+          vehicles[id].setLatLng(latlng);
+        } else {
+          vehicles[id] = L.marker(latlng, { icon: vehicleIcon(id) })
+            .bindTooltip(`ID: ${id}`, { permanent: false, direction: 'top' })
+            .addTo(map);
+          updateVehicleCount();
+        }
+
+        const positions = Object.values(vehicles).map(m => m.getLatLng());
+        if (positions.length === 1) {
+          map.setView(positions[0], map.getZoom());
+        } else {
+          map.flyToBounds(L.latLngBounds(positions), { padding: [60, 60], maxZoom: 18, duration: 0.8 });
+        }
+      };
+    }
+
+    connect();
+  </script>
+</body>
+</html>
